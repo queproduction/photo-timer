@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>撮影会タイマー</title>
+<meta name="theme-color" content="#111018">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="撮影会タイマー">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 物販ブースの裏方用。暗い会場でも一目で読める、迷わない道具。
+   IDEA: ライブの袖に置く進行用カウントダウン表示。メンバーカラーで誰の枠か即わかる。
+   PICTURE: メンバーごとの大きな残り時間と、撮影券の枚数ぶん区切られたゲージ。
+   COLOUR/TYPE: 会場の暗がり #111018 にメンバーカラー、警告は赤。数字は Oswald、和文は Zen Kaku Gothic New。
+   LAYOUT: 画面の縦横比から列数を決め、4人までを1画面に敷き詰める。折りたたみは折り目に列の境目を合わせる。 */
+:root{color-scheme:dark;--bg:#111018;--card:#1c1a26;--line:#2e2b3c;--ink:#f4f2f8;--mute:#a39fb3;--warn:#ff3b4e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#252233;padding:0 14px;font-weight:700;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+@media (display-mode:standalone),(display-mode:fullscreen){#fs{display:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;flex-wrap:nowrap;gap:10px;align-items:center;padding:max(6px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left));border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5;overflow-x:auto;scrollbar-width:none}
+.top::-webkit-scrollbar{display:none}
+.top>*{flex:none}
+.top h1{font-size:18px;margin:0 auto 0 0;font-weight:900;white-space:nowrap}
+.tg{display:flex;align-items:center;gap:6px;min-height:44px;font-size:14px;color:var(--mute);cursor:pointer;user-select:none;white-space:nowrap}
+.tg input{width:20px;height:20px;accent-color:#ff5c8a}
+.top button{white-space:nowrap}
+.w2{display:none}@media (max-width:375px){.w1{display:none}.w2{display:inline}}
+.add{background:#f4f2f8;color:#111018;border-color:#f4f2f8}
+@media (max-width:820px){.top h1,.lg{display:none}}
+@media (max-width:600px){#fs{display:none}.top{gap:6px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}.top .tg{font-size:12px;gap:4px}.top .tg input{width:18px;height:18px}.top .tg:first-of-type{margin-right:auto}.top button{padding:0 9px;font-size:13px}#ord{min-width:40px;padding:0}}
+</style>
+<header class="top" id="top">
+  <h1>撮影会タイマー</h1>
+  <label class="tg"><input id="stopEach" type="checkbox"><span class="w1">1枚ごと<span class="lg">に</span>止める</span><span class="w2">1枚停止</span></label>
+  <label class="tg"><input id="sound" type="checkbox" checked><span>音</span></label>
+  <button id="grp" type="button" aria-label="グループとメンバーを選び直す"><span id="grpName">新規</span> ▾</button>
+  <button id="ord" type="button" aria-label="並び替え">⇅<span class="lg"> 並び替え</span></button>
+  <button id="fs" type="button">全画面</button>
+  <button id="addM" class="add" type="button">＋<span class="lg">メンバー</span>追加</button>
+</header>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));grid-auto-rows:var(--rh,180px);gap:var(--gap,8px);column-gap:var(--cgap,var(--gap,8px));padding:var(--gap,8px) max(var(--gap,8px),env(safe-area-inset-right)) max(var(--gap,8px),env(safe-area-inset-bottom)) max(var(--gap,8px),env(safe-area-inset-left))}
+.card{--c:#ff5c8a;container:card/size;background:var(--card);border:2px solid var(--line);border-left:6px solid var(--c);border-radius:16px;overflow:hidden;transition:border-color .2s,background .2s}
+.card.run{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 10px 40px -18px var(--c)}
+.card.warn{background:#3a1018;border-color:var(--warn)}
+.card.done{animation:blink .5s steps(2) 6;border-color:var(--warn)}
+@keyframes blink{50%{background:var(--warn)}}
+.card.flash{animation:fl .5s}
+@keyframes fl{0%{background:var(--c)}}
+.empty{grid-column:1/-1;text-align:center;color:var(--mute);padding:60px 0}
+
+/* 共通パーツ（カード・設定シート両方） */
+.hd{display:flex;align-items:center;gap:8px}
+.dot{width:14px;height:14px;border-radius:50%;background:var(--c);flex:none}
+.sw{width:36px;height:36px;border-radius:50%;border:0;padding:0;background:none;flex:none;cursor:pointer}
+.sw::-webkit-color-swatch-wrapper{padding:0}.sw::-webkit-color-swatch{border:2px solid #fff3;border-radius:50%}.sw::-moz-color-swatch{border:2px solid #fff3;border-radius:50%}
+.nmw{flex:1;display:flex;align-items:center;gap:4px;border:1px solid transparent;border-radius:10px;padding:0 4px 0 6px}
+.nmw:focus-within{border-color:var(--c)}
+.nm{flex:1;width:100%;background:none;border:0;font-weight:900;padding:0;min-height:36px;outline:none;text-overflow:ellipsis;font-size:22px;line-height:1.15}
+.ed{background:none;border:0;color:var(--mute);font-size:20px;padding:0;min-width:44px;flex:none}
+.key{font:500 13px Oswald,sans-serif;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+.del{background:none;border:0;color:var(--mute);font-size:22px;padding:0 6px;min-width:44px}
+.opt{display:flex;align-items:center;gap:2px;min-height:36px;padding:0 10px;font-size:13px;white-space:nowrap;border-radius:999px;flex:none}
+.tm{container:tm/size;display:flex;align-items:center;justify-content:flex-start;overflow:hidden;font:700 64px/1 Oswald,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;margin:0;min-height:0}
+.tm>span{font-size:clamp(18px,min(96cqh,50cqi),240px);line-height:1}
+.card.warn .tm{color:#fff}
+.sub{display:flex;justify-content:space-between;gap:8px;color:var(--mute);font-size:12px;white-space:nowrap;overflow:hidden}
+.sub{align-items:center;color:#cfcadb;cursor:pointer}
+.sub b{color:var(--ink);font:700 15px Oswald,sans-serif;font-variant-numeric:tabular-nums;line-height:1}
+.cnt{display:inline-flex;align-items:center;gap:.4em}
+.pill{display:inline-flex;align-items:baseline;gap:.1em;background:var(--c);color:var(--ci,#111018);border-radius:.45em;padding:.18em .5em .22em;line-height:1}
+.pill b{color:inherit}.pill small{font-size:.95em;font-weight:900}
+.of{font:700 1.15em Oswald,"Zen Kaku Gothic New",sans-serif;color:var(--ink);white-space:nowrap}
+.tkw{display:inline-flex;align-items:baseline;gap:.3em}
+.seg{display:flex;gap:3px;height:8px}
+.seg i{flex:1;border-radius:4px;background:#ffffff14;position:relative;overflow:hidden}
+.seg i::after{content:"";position:absolute;inset:0;width:var(--p,0%);background:var(--c)}
+.secr{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;color:var(--mute);font-size:14px}
+.secr .tot{margin-left:auto;white-space:nowrap}.secr .tot b{color:var(--ink);font:700 18px Oswald,sans-serif}
+.segc{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.segc button{border:0;border-radius:0;background:none;color:var(--mute);font:700 18px Oswald,"Zen Kaku Gothic New",sans-serif;padding:0 clamp(10px,2.4vw,18px)}
+.segc button+button{border-left:1px solid var(--line)}
+.segc button.on{background:var(--c);color:var(--ci,#111018)}
+.pick{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.pick button{font:700 20px Oswald,sans-serif;padding:0;min-height:48px}
+.pick button.on{background:var(--c);border-color:var(--c);color:var(--ci,#111018)}
+.pick small{font:500 11px "Zen Kaku Gothic New";margin-left:1px}
+.ctx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.ctx button{min-height:48px;padding:0 6px;font-size:15px}
+.go .gs{display:none}
+.go{background:var(--c);border-color:var(--c);color:var(--ci,#111018);border-radius:12px}
+.foot{display:flex;justify-content:space-between;align-items:center;color:var(--mute);font-size:13px}
+.foot button{min-height:36px;font-size:12px;padding:0 10px;font-weight:500;background:none}
+
+/* カード内：標準（横長・コンパクト） */
+.in{height:100%;padding:6px 10px 8px;display:grid;grid-template-columns:minmax(0,1fr) 38%;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"hd hd" "tm go" "sub sub" "seg seg";gap:4px 10px}
+.in .hd{grid-area:hd}.in .tm{grid-area:tm;align-self:stretch}
+.in .sub{grid-area:sub}.in .seg{grid-area:seg}
+.in .ctl{display:contents}
+.in .go{grid-area:go;align-self:center;min-height:44px;height:min(100%,max(48px,44cqh));font-size:clamp(15px,min(5cqi,10cqh),26px)}
+.in .sub{font-size:clamp(13px,min(3.6cqi,8cqh),20px)}.in .sub b{font-size:clamp(18px,min(5.4cqi,12cqh),32px)}
+.in .nm{font-size:clamp(16px,min(6.5cqi,13cqh),34px)}
+.in .sw,.in .ed,.in .key,.in .del,.in .ctx,.in .secr,.in .pick,.in .foot{display:none}
+/* 細いカード（2×2の縦持ちなど）：縦積み */
+@container card (max-width:270px) or (max-aspect-ratio:5/4){
+ .in{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto auto;grid-template-areas:"hd" "tm" "go" "sub" "seg"}
+ .in .tm{justify-content:center}
+ .in .go{height:auto;min-height:max(44px,min(20cqh,90px));font-size:clamp(15px,min(8cqi,8cqh),24px)}
+ .in .opt{padding:0 7px}
+ .in .sub{font-size:clamp(13px,min(5cqi,4cqh),22px)}.in .sub b{font-size:clamp(18px,min(8cqi,6cqh),34px)}.in .dot{display:none}.in .nmw{padding-left:0}
+ .in .nm{font-size:clamp(15px,9cqi,26px)}
+ .in .lb,.in .os{display:none}
+}
+/* 低いカード：補助行を省く */
+@container card (max-height:118px){.in{grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "tm go" "sub sub";row-gap:2px;padding-bottom:5px}.in .seg,.in .lb{display:none}.in .sub{font-size:13px}.in .sub b{font-size:17px}.in .go{height:100%;min-height:0}}
+/* 横長で低いカード：枚数表示をボタンの下に回して、時間を大きく */
+@container card (min-width:271px) and (max-height:200px) and (min-aspect-ratio:5/4){
+ .in{grid-template-columns:minmax(0,1fr) 40%;grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"hd go" "tm go" "tm sub" "seg seg";row-gap:4px}
+ .in .go{height:100%;min-height:0;align-self:stretch}
+ .in .sub{justify-content:flex-end}.in .tkw{display:none}
+ .in .os,.in .dot{display:none}.in .nmw{padding-left:0}
+ .in .seg{display:flex}
+}
+@container card (min-width:271px) and (max-height:118px) and (min-aspect-ratio:5/4){
+ .in{grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"hd go" "tm go" "tm sub"}.in .seg{display:none}
+}
+/* 細くて低いカード（6人表示など）：時間とボタンを横並びに詰める */
+@container card (max-width:270px) and (max-height:180px){
+ .in{grid-template-columns:minmax(0,1fr) 42%;grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"hd hd" "tm go" "sub sub";row-gap:3px;column-gap:6px;padding:5px 8px 6px}
+ .in .tm{justify-content:flex-start}
+ .in .go{height:100%;min-height:0;font-size:clamp(11px,7.4cqi,17px);padding:0 2px;white-space:nowrap;letter-spacing:-.02em}
+ .in .seg,.in .lb{display:none}
+ .in .sub{font-size:12px}.in .sub b{font-size:16px}
+ .in .nm{font-size:clamp(14px,9cqi,20px);min-height:28px}
+ .in .hd{min-height:28px}.in .opt{min-height:28px}
+}
+/* とても小さいカード（8人表示など） */
+@container card (max-height:104px){
+ .in{row-gap:2px;padding:3px 7px 4px}
+ .in .hd,.in .opt,.in .nm{min-height:22px}.in .hd{gap:4px}
+ .in .nm{font-size:13px}.in .opt{font-size:11px;padding:0 6px}
+ .in .sub{font-size:11px}.in .sub b{font-size:14px}
+}
+@container card (max-width:150px){
+ .in{padding-left:6px;padding-right:6px;column-gap:4px}
+ .in .opt .os{display:none}.in .opt{padding:0 5px}
+ .in .tkw{display:none}
+ .in .of{font-size:1em}
+ .in .go{font-size:clamp(13px,11cqi,17px);letter-spacing:0}.in .go .gl{display:none}.in .go .gs{display:inline}
+ .in{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;grid-template-areas:"hd" "tm" "go" "sub"}
+ .in .tm{justify-content:center}
+ .in .go{height:auto;min-height:26px;padding:3px 2px;align-self:stretch}
+ .in .seg{display:none}
+}
+/* 極小カード（9人表示など）：設定ボタンを省き、○枚目をタップで設定 */
+@container card (max-width:150px) and (max-height:140px){
+ .in{row-gap:2px;padding:3px 5px 4px}
+ .in .opt{display:none}
+ .in .hd,.in .nm{min-height:18px}.in .nm{font-size:12px}
+ .in .go{min-height:22px;padding:1px;font-size:13px}
+ .in .sub{font-size:10px;justify-content:center}.in .sub b{font-size:13px}
+}
+/* 大きいカード：設定もカード内に全部出す */
+@container card (min-height:560px) and (min-width:320px){
+ .in{display:flex;flex-direction:column;gap:12px;padding:16px 18px 18px}
+ .in .tm{flex:1;justify-content:center}
+ .in .nm{font-size:clamp(24px,7cqi,40px)}
+ .in .sub{font-size:clamp(16px,4.2cqi,22px)}.in .sub b{font-size:clamp(24px,6.5cqi,36px)}
+ .in .seg{height:14px;gap:4px}
+ .in .ctl{display:grid;grid-template-columns:2fr 3fr;gap:6px}
+ .in .ctl>.go{grid-area:auto}
+ .in .go{height:auto;min-height:56px;font-size:19px}
+ .in .ctx button{min-height:56px}
+ .in .sw,.in .key,.in .del,.in .ctx,.in .secr,.in .pick,.in .foot{display:revert}
+ .in .ed{display:block}.in .secr,.in .foot{display:flex}.in .pick,.in .ctx{display:grid}
+ .in .opt,.in .dot{display:none}
+}
+</style>
+<main class="grid" id="grid"></main>
+
+<style>
+.sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center;background:#000a}
+.sheet[hidden]{display:none}
+.panel{--c:#ff5c8a;background:var(--card);width:min(560px,100%);max-height:92dvh;overflow:auto;border-radius:20px 20px 0 0;border-top:5px solid var(--c);padding:14px max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:flex;flex-direction:column;gap:12px}
+.panel .nmw{border-color:var(--line);background:#14121c}
+.panel .x{background:none;border:0;font-size:22px;color:var(--mute);min-width:44px}
+.panel .rm{background:none;color:var(--mute);font-weight:500;font-size:14px}
+@media (min-width:640px) and (min-height:480px){.sheet{align-items:center}.panel{border-radius:20px;border-top-width:5px}}
+@media (max-height:480px) and (min-width:500px){.panel{width:min(760px,100%);gap:8px;padding-top:8px}.panel .pick{grid-template-columns:repeat(12,minmax(0,1fr))}.panel .pick small{display:none}.panel .pick button,.panel .ctx button{min-height:44px}}
+.help{padding:6px max(12px,env(safe-area-inset-right)) 28px max(12px,env(safe-area-inset-left));color:var(--mute);font-size:13px;line-height:1.8;margin:0}
+.help kbd{font:500 12px Oswald,sans-serif;border:1px solid var(--line);border-radius:5px;padding:0 6px;color:var(--ink)}
+</style>
+<style>
+.start{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto;padding:max(20px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.start[hidden]{display:none}
+.sw8{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.start h2{font-size:clamp(26px,6vw,40px);line-height:1.1;margin:8px 0 0;font-weight:900}
+.start p{margin:0;color:var(--mute);font-size:15px}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.choice{min-height:96px;text-align:left;padding:14px 16px;border-radius:16px;display:flex;flex-direction:column;justify-content:center;gap:6px;background:var(--card);border:2px solid var(--line)}
+.choice b{font-size:24px;font-weight:900}
+.choice span{font-size:13px;color:var(--mute);font-weight:500;line-height:1.4}
+.choice .bar{display:flex;gap:3px;height:6px}.choice .bar i{flex:1;border-radius:3px}
+.choice:hover{border-color:#fff4}
+.mem{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:8px}
+.mb{min-height:64px;display:flex;align-items:center;gap:10px;padding:0 12px;text-align:left;border-radius:14px;background:var(--card);border:2px solid var(--line);font-size:17px}
+.mb i{width:22px;height:22px;border-radius:50%;background:var(--c);flex:none;box-shadow:inset 0 0 0 2px #fff3}
+.mb[aria-pressed=true]{border-color:var(--c);background:color-mix(in srgb,var(--c) 22%,var(--card))}
+.mb[aria-pressed=true]::after{content:"✓";margin-left:auto;font-size:18px}
+.srow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.srow .sp{margin-left:auto}
+.back{background:none;border:0;color:var(--mute);padding:0 4px;font-weight:500}
+.goall{min-height:56px;font-size:18px;background:#f4f2f8;color:#111018;border-color:#f4f2f8;padding:0 24px}
+.note{color:var(--warn)!important}
+.ord{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.or{display:flex;align-items:center;gap:10px;min-height:56px;padding:0 6px 0 0;background:#14121c;border:1px solid var(--line);border-left:6px solid var(--c);border-radius:12px;position:relative}
+.or.drag{z-index:2;box-shadow:0 10px 30px #000a;border-color:var(--c);background:#24212f}
+.or .hdl{width:44px;align-self:stretch;display:grid;place-items:center;color:var(--mute);font-size:22px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.or .no{font:700 15px Oswald,sans-serif;color:var(--mute);width:1.4em}
+.or .on{flex:1;font-size:18px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.or button{min-width:44px;padding:0;font-size:16px}
+.ohint{margin:0;color:var(--mute);font-size:13px}
+.addl{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:8px}
+.addl .mb{min-height:56px;font-size:16px}
+</style>
+<div class="start" id="start" hidden></div>
+<div class="sheet" id="sheet" hidden><div class="panel" id="panel" role="dialog" aria-modal="true" aria-label="メンバー設定"></div></div>
+<p class="help">9人までは1画面に収まります。名前の横の「枚·秒 ▾」で枚数・秒数・＋1枚・リセットなどを設定。キーボード：<kbd>1</kbd>〜<kbd>9</kbd> でそのメンバーのスタート／一時停止、<kbd>Shift</kbd>＋数字でリセット。枚数の切り替わりで短い音、残り3秒でカウント音、終了で長い音（メンバーごとに音の高さが少し違います）。設定はこのブラウザに保存されます。</p>
+
+<script>
+{
+const MAX=12,SECS=[18,20,25,30];
+const GROUPS={
+ '七罠':[['前田健太','#e53935'],['米山翔真','#ff6fa8'],['日向志杏','#ffd54f'],['櫻井心','#d4d4da'],['うさぎ','#6ec6ff'],['一ノ瀬魁','#a974ff'],['緋一','#ff8a3d'],['RiON','#62626d']],
+ 'FEEQUE':[['ゆの','#3f7bff'],['燦太','#ffd54f'],['麗音','#d4d4da'],['こはく','#e53935'],['翔','#43c463'],['あり','#ff6fa8'],['ゆあ','#a974ff']]};
+const inkFor=h=>{const n=parseInt(String(h).slice(1),16);if(isNaN(n))return '#111018';const L=(.299*(n>>16&255)+.587*(n>>8&255)+.114*(n&255))/255;return L>.5?'#111018':'#ffffff'};
+const vars=m=>`--c:${esc(m.color)};--ci:${inkFor(m.color)}`;
+let group=null;
+const COLORS=['#ff5c8a','#4fc3f7','#ffd54f','#81c784','#b388ff','#ff8a65','#4dd0e1','#f48fb1','#aed581'];
+const $=s=>document.querySelector(s);
+const startEl=$('#start'),grpName=$('#grpName'),grid=$('#grid'),top=$('#top'),sheet=$('#sheet'),panel=$('#panel'),stopIn=$('#stopEach'),soundIn=$('#sound');
+let uid=1,members=[],sheetM=null;
+const store={get(){try{return JSON.parse(localStorage.getItem('photoTimer')||'null')}catch(e){return null}},
+  set(){try{localStorage.setItem('photoTimer',JSON.stringify({group,stop:stopIn.checked,sound:soundIn.checked,m:members.map(m=>({name:m.name,color:m.color,count:m.count,served:m.served,sec:m.sec}))}))}catch(e){}}};
+const fmt=ms=>{const s=Math.max(0,Math.ceil(ms/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---- 音 ---- */
+let ac=null;
+const audio=()=>{if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume();return ac};
+function beep(f,dur,times=1,gap=.14){if(!soundIn.checked)return;const a=audio();if(!a)return;
+  for(let k=0;k<times;k++){const t=a.currentTime+k*(dur+gap),o=a.createOscillator(),g=a.createGain();
+    o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+    o.connect(g).connect(a.destination);o.start(t);o.stop(t+dur+.02)}}
+const pitch=m=>660*Math.pow(2,(members.indexOf(m)%6)/12*2);
+
+/* ---- 画面スリープ防止 ---- */
+let lock=null;
+async function wake(){const any=members.some(m=>m.run);try{if(any&&!lock&&navigator.wakeLock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>lock=null)}else if(!any&&lock){lock.release();lock=null}}catch(e){}}
+
+/* ---- メンバー ---- */
+function add(o={}){const i=members.length;members.push({id:uid++,name:o.name||'メンバー'+(i+1),color:o.color||COLORS[i%COLORS.length],count:Math.min(MAX,o.count||1),served:o.served||0,sec:SECS.includes(+o.sec)?+o.sec:25,
+  total:0,rem:0,run:false,endAt:0,started:false,cur:1,lastSec:null,hold:false});reset(members.at(-1),true)}
+function reset(m,silent){m.run=false;m.started=false;m.hold=false;m.p=m.sec*1000;m.total=m.count*m.p;m.rem=m.total;m.cur=1;m.lastSec=null;if(!silent)wake()}
+const canSet=m=>!m.started||(!m.run&&m.rem<=0);
+function start(m){audio();if(m.rem<=0)reset(m,true);if(!m.started){m.started=true;m.served+=m.count}m.run=true;m.hold=false;m.endAt=performance.now()+m.rem;wake();paint(m);store.set()}
+function pause(m){if(!m.run)return;m.rem=Math.max(0,m.endAt-performance.now());m.run=false;wake();paint(m)}
+function toggle(m){m.run?pause(m):start(m)}
+function addTicket(m,d){const n=m.count+d;if(n<1||n>MAX)return;
+  if(m.started&&d<0&&(m.total-m.rem)>=n*m.p)return; /* 既に消化した分は減らせない */
+  m.count=n;const delta=d*m.p;m.total+=delta;
+  if(m.run)m.endAt+=delta;else m.rem+=delta;if(m.started)m.served+=d;render();store.set()}
+function setCount(m,n){if(!canSet(m))return;m.count=n;reset(m,true);render();store.set()}
+function setSec(m,s){if(!canSet(m))return;m.sec=s;reset(m,true);render();store.set()}
+
+const nameField=(m,edit)=>`<label class="nmw"><input class="nm" value="${esc(m.name)}" data-a="name" maxlength="20" placeholder="名前を入力" aria-label="メンバー名">${edit?'<button class="ed" type="button" data-a="edit" aria-label="名前を変更" title="名前を変更">✎</button>':''}</label>`;
+const setup=m=>{const n=m.count,lockd=!canSet(m);return `
+ <div class="secr">1枚 <div class="segc" role="group" aria-label="1枚あたりの秒数">${SECS.map(v=>`<button type="button" data-a="sec" data-s="${v}" class="${v===m.sec?'on':''}" aria-pressed="${v===m.sec}" ${lockd?'disabled':''}>${v}秒</button>`).join('')}</div><span class="tot">合計 <b>${fmt(n*m.sec*1000)}</b></span></div>
+ <div class="pick">${Array.from({length:MAX},(_,k)=>`<button type="button" data-a="n" data-n="${k+1}" class="${k+1===n?'on':''}" ${lockd?'disabled':''}>${k+1}<small>枚</small></button>`).join('')}</div>`};
+const extras=m=>`<div class="ctx"><button type="button" data-a="plus">＋1枚</button><button type="button" data-a="minus">−1枚</button><button type="button" data-a="reset">リセット</button></div>`;
+const foot=m=>`<div class="foot"><span>本日 <span data-r="sv">${m.served}</span>枚</span><button type="button" data-a="clr">本日の枚数を0に</button></div>`;
+
+function card(m,i){const n=m.count;return `<section class="card" id="c${m.id}" data-mid="${m.id}" style="${vars(m)}"><div class="in">
+ <div class="hd"><i class="dot"></i><input class="sw" type="color" value="${esc(m.color)}" data-a="color" aria-label="メンバーカラー">${nameField(m,true)}${i<9?`<span class="key">${i+1}</span>`:''}
+  <button class="opt" type="button" data-a="opt" aria-label="枚数と秒数の設定"><span data-r="optn">${n}枚</span><span class="os">·${m.sec}秒</span> ▾</button>
+  <button class="del" type="button" data-a="del" aria-label="削除">×</button></div>
+ <div class="tm"><span data-r="tm"></span></div>
+ <div class="sub" data-a="opt" title="枚数と秒数の設定"><span class="cnt"><span class="pill"><b data-r="cur"></b><small>枚目</small></span><span class="of">/ ${n}枚</span></span><span class="tkw"><span class="lb">この枚 残り </span><b data-r="tk"></b></span></div>
+ <div class="seg">${Array.from({length:n},()=>'<i></i>').join('')}</div>
+ ${setup(m)}
+ <div class="ctl"><button class="go" type="button" data-a="go"></button>${extras(m)}</div>
+ ${foot(m)}
+</div></section>`}
+function sheetHTML(m){return `<div class="hd"><input class="sw" type="color" value="${esc(m.color)}" data-a="color" aria-label="メンバーカラー">${nameField(m,false)}<button class="x" type="button" data-a="close" aria-label="閉じる">✕</button></div>
+ ${setup(m)}${extras(m)}${foot(m)}<button class="rm" type="button" data-a="del">このメンバーを削除</button>`}
+
+function render(){grpName.textContent=group||'新規';$('#ord').disabled=members.length<2;grid.innerHTML=members.length?members.map(card).join(''):'<p class="empty">「＋ 追加」でタイマーを作成</p>';
+  if(sheetM&&!members.includes(sheetM))closeSheet();
+  if(sheetM){const f=document.activeElement&&panel.contains(document.activeElement)&&document.activeElement.matches('.nm');if(!f){panel.dataset.mid=sheetM.id;panel.style.setProperty('--c',sheetM.color);panel.style.setProperty('--ci',inkFor(sheetM.color));panel.innerHTML=sheetHTML(sheetM)}}
+  members.forEach(paint);layout()}
+function openSheet(m){sheetM=m;sheet.hidden=false;panel.dataset.mid=m.id;panel.style.setProperty('--c',m.color);panel.style.setProperty('--ci',inkFor(m.color));panel.innerHTML=sheetHTML(m);paint(m);panel.querySelector('.x').focus()}
+function closeSheet(){const m=sheetM;sheetM=null;sheet.hidden=true;panel.innerHTML='';delete panel.dataset.mid;if(m){const b=document.querySelector(`#c${m.id} .opt`);if(b&&getComputedStyle(b).display!=='none')b.focus()}}
+
+function paint(m){const el=document.getElementById('c'+m.id);const p=m.p;
+  const rem=m.run?Math.max(0,m.endAt-performance.now()):m.rem,el2=m.total-rem;
+  const cur=Math.min(m.count,Math.floor(el2/p)+1),tk=rem<=0?0:(cur*p-el2);
+  const minusOff=m.count<=1||(m.started&&el2>=(m.count-1)*p),lockd=!canSet(m);
+  const roots=[el,sheetM===m?panel:null].filter(Boolean);
+  for(const r of roots){const q=s=>r.querySelector(s);
+    const sv=q('[data-r=sv]');if(sv)sv.textContent=m.served;
+    const pl=q('[data-a=plus]');if(pl)pl.disabled=m.count>=MAX;
+    const mi=q('[data-a=minus]');if(mi)mi.disabled=minusOff;
+    r.querySelectorAll('.pick button,.segc button').forEach(b=>b.disabled=lockd)}
+  if(!el)return;
+  el.querySelector('[data-r=tm]').textContent=fmt(rem);
+  el.querySelector('[data-r=cur]').textContent=rem<=0?m.count:cur;
+  el.querySelector('[data-r=tk]').textContent=fmt(tk);
+  el.querySelectorAll('.seg i').forEach((s,k)=>s.style.setProperty('--p',Math.max(0,Math.min(1,(el2-k*p)/p))*100+'%'));
+  const lab=rem<=0?['もう一度','再度']:m.run?['一時停止','停止']:m.started?(m.hold?['次の1枚へ','次へ']:['再開','再開']):['スタート','開始'];
+  const gb=el.querySelector('[data-a=go]');if(gb.dataset.l!==lab[0]){gb.dataset.l=lab[0];gb.innerHTML=`<span class="gl">${lab[0]}</span><span class="gs">${lab[1]}</span>`;gb.setAttribute('aria-label',lab[0])}
+  el.classList.toggle('run',m.run);el.classList.toggle('warn',m.run&&rem<=5000&&rem>0)}
+
+/* ---- 画面に合わせた並べ方（縦横・折りたたみ対応） ---- */
+function layout(){
+  const vw=window.innerWidth,vh=(window.visualViewport&&window.visualViewport.height)||window.innerHeight;
+  const n=Math.max(1,members.length),big=vw>=1000&&vh>=700,v=Math.min(n,9);
+  const gap=Math.min(vw,vh)<500?8:12;
+  const cs=getComputedStyle(grid);grid.style.setProperty('--gap',gap+'px');
+  const padX=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight),padB=parseFloat(cs.paddingBottom);
+  const W=grid.clientWidth-padX,H=vh-top.offsetHeight-gap-padB;
+  /* 折り目の情報（取れる端末のみ） */
+  let fold=null;const segs=window.viewport&&window.viewport.segments;
+  if(segs&&segs.length===2){const[a,b]=segs;fold=Math.abs(a.y-b.y)<2?{d:'x',g:b.x-(a.x+a.width)}:{d:'y',g:b.y-(a.y+a.height)}}
+  let best=null;
+  for(let c=1;c<=v;c++){const r=Math.ceil(v/c);
+    if(fold&&fold.d==='x'&&v>1&&c%2)continue;if(fold&&fold.d==='y'&&v>1&&r%2)continue;
+    const cg=fold&&fold.d==='x'?Math.max(gap,fold.g+gap*2):gap,rg=fold&&fold.d==='y'?Math.max(gap,fold.g+gap*2):gap;
+    const w=(W-(c-1)*cg)/c,h=(H-(r-1)*rg)/r,score=Math.min(w/1.4,h)-(h<90?90-h:0);
+    if(!best||score>best.s+.5)best={c,h,cg,rg,s:score}}
+  if(!best)best={c:1,h:H,cg:gap,rg:gap};
+  grid.style.setProperty('--cols',best.c);grid.style.setProperty('--rh',Math.max(64,Math.floor(best.h))+'px');
+  grid.style.setProperty('--cgap',best.cg+'px');grid.style.rowGap=best.rg+'px'}
+let lt=0;const relayout=()=>{cancelAnimationFrame(lt);lt=requestAnimationFrame(layout)};
+window.addEventListener('resize',relayout);window.addEventListener('orientationchange',()=>setTimeout(layout,250));
+if(window.visualViewport)window.visualViewport.addEventListener('resize',relayout);
+const topRO=new ResizeObserver(relayout);topRO.observe(top);
+
+/* ---- ループ ---- */
+function tick(){const now=performance.now();
+  for(const m of members){if(!m.run)continue;const p=m.p;let rem=m.endAt-now;const el2=m.total-rem,cur=Math.min(m.count,Math.floor(el2/p)+1);
+    if(rem<=0){m.rem=0;m.run=false;m.lastSec=null;beep(pitch(m)*.75,.7);const el=document.getElementById('c'+m.id);if(el){el.classList.remove('done');void el.offsetWidth;el.classList.add('done')}wake();paint(m);continue}
+    if(cur!==m.cur){m.cur=cur;const el=document.getElementById('c'+m.id);
+      if(stopIn.checked){m.rem=m.total-(cur-1)*p;m.run=false;m.hold=true;wake()}
+      beep(pitch(m),.12,2);if(el){el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')}}
+    const s=Math.ceil(rem/1000);if(s<=3&&s!==m.lastSec){m.lastSec=s;beep(pitch(m)*1.5,.08)}
+    paint(m)}
+  requestAnimationFrame(tick)}
+
+/* ---- スタート画面（新規／グループ選択） ---- */
+let stG=null,stSel=new Set();
+function showStart(g){stG=g||null;startEl.hidden=false;
+  const running=members.some(m=>m.run||(m.started&&m.rem>0));
+  const warn=running?'<p class="note">動いているタイマーは、選び直すとリセットされます。</p>':'';
+  if(!stG){const hasPrev=members.length>0;
+    startEl.innerHTML=`<div class="sw8"><h2>撮影会タイマー</h2><p>グループを選ぶか、新規で始めてください。</p>${warn}
+     <div class="choices">
+      ${hasPrev?`<button class="choice" type="button" data-s="cont"><b>前回の続き</b><span>${esc((group?group+'：':'')+members.map(m=>m.name).join('、'))}</span></button>`:''}
+      <button class="choice" type="button" data-s="new"><b>新規</b><span>名前と色を自由に設定</span></button>
+      ${Object.keys(GROUPS).map(k=>`<button class="choice" type="button" data-s="grp" data-g="${esc(k)}"><b>${esc(k)}</b><span>${GROUPS[k].length}人から選ぶ</span><span class="bar">${GROUPS[k].map(([,c])=>`<i style="background:${c}"></i>`).join('')}</span></button>`).join('')}
+     </div></div>`;
+    const f=startEl.querySelector('.choice');if(f)f.focus();return}
+  if(!stSel.size||[...stSel].some(i=>i>=GROUPS[stG].length))stSel=new Set(group===stG?GROUPS[stG].map(([n],i)=>members.some(m=>m.name===n)?i:-1).filter(i=>i>=0):[]);
+  drawPick()}
+function drawPick(){const L=GROUPS[stG],n=stSel.size;
+  startEl.innerHTML=`<div class="sw8"><div class="srow"><button class="back" type="button" data-s="back">‹ 戻る</button></div>
+   <h2>${esc(stG)}</h2><p>今日撮影するメンバーを選んでください（タップで選択／解除）。</p>
+   <div class="mem">${L.map(([nm,c],i)=>`<button class="mb" type="button" data-s="tog" data-i="${i}" aria-pressed="${stSel.has(i)}" style="--c:${c}"><i></i>${esc(nm)}</button>`).join('')}</div>
+   <div class="srow"><button type="button" data-s="all">全員</button><button type="button" data-s="none">解除</button>
+    <button class="goall sp" type="button" data-s="go" ${n?'':'disabled'}>${n?n+'人で始める':'メンバーを選択'}</button></div></div>`}
+function hideStart(){startEl.hidden=true;startEl.innerHTML='';stSel=new Set()}
+function useList(g,list){const old=new Map(members.map(m=>[m.name,m]));const sec=members[0]?members[0].sec:25;
+  members=[];group=g;closeSheet();
+  list.forEach(([name,color])=>{const o=old.get(name);add({name,color,sec:o?o.sec:sec,served:g&&o?o.served:0})});
+  render();store.set();wake();hideStart()}
+startEl.addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const a=b.dataset.s;
+  if(a==='cont')hideStart();
+  else if(a==='new')useList(null,[['メンバー1',COLORS[0]]]);
+  else if(a==='grp'){stSel=new Set();showStart(b.dataset.g)}
+  else if(a==='back')showStart(null);
+  else if(a==='tog'){const i=+b.dataset.i;stSel.has(i)?stSel.delete(i):stSel.add(i);drawPick();const nb=startEl.querySelector(`[data-i="${i}"]`);if(nb)nb.focus()}
+  else if(a==='all'){stSel=new Set(GROUPS[stG].map((_,i)=>i));drawPick()}
+  else if(a==='none'){stSel=new Set();drawPick()}
+  else if(a==='go'){const L=GROUPS[stG];useList(stG,[...stSel].sort((x,y)=>x-y).map(i=>L[i]))}});
+$('#grp').onclick=()=>showStart(null);
+
+/* ＋追加：グループ中なら残りのメンバーから選ぶ */
+function openAdd(){const rest=(GROUPS[group]||[]).filter(([n])=>!members.some(m=>m.name===n));
+  if(!group||!rest.length){addBlank();return}
+  sheetM=null;sheet.hidden=false;delete panel.dataset.mid;panel.style.setProperty('--c','#f4f2f8');
+  panel.innerHTML=`<div class="hd"><b style="flex:1;font-size:20px">${esc(group)}から追加</b><button class="x" type="button" data-g="close" aria-label="閉じる">✕</button></div>
+   <div class="addl">${rest.map(([nm,c])=>`<button class="mb" type="button" data-g="add" data-n="${esc(nm)}" style="--c:${c}"><i></i>${esc(nm)}</button>`).join('')}</div>
+   <button type="button" data-g="blank">その他（名前を入力して追加）</button>`;
+  panel.querySelector('.mb').focus()}
+function addBlank(){add({sec:members[0]?members[0].sec:25});render();store.set();const c=grid.lastElementChild;if(c){c.scrollIntoView({block:'nearest'});const inp=c.querySelector('.nm');if(inp&&inp.offsetParent){inp.focus();inp.select()}}}
+panel.addEventListener('click',e=>{const b=e.target.closest('[data-g]');if(!b)return;const a=b.dataset.g;
+  if(a==='close')closeSheet();
+  else if(a==='blank'){closeSheet();addBlank()}
+  else if(a==='add'){const L=GROUPS[group],i=L.findIndex(([n])=>n===b.dataset.n);if(i<0)return;
+    add({name:L[i][0],color:L[i][1],sec:members[0]?members[0].sec:25});
+    closeSheet();render();store.set()}});
+
+/* ---- 並び替え ---- */
+function openOrder(){if(members.length<2)return;sheetM=null;sheet.hidden=false;delete panel.dataset.mid;panel.style.setProperty('--c','#f4f2f8');panel.dataset.order='1';drawOrder();const b=panel.querySelector('[data-o=done]');if(b)b.focus()}
+function drawOrder(focusSel){
+  panel.innerHTML=`<div class="hd"><b style="flex:1;font-size:20px">並び替え</b><button class="x" type="button" data-o="done" aria-label="閉じる">✕</button></div>
+   <p class="ohint">左の ≡ を押したまま上下に動かすか、▲▼ で移動します。</p>
+   <ol class="ord">${members.map((m,i)=>`<li class="or" data-id="${m.id}" style="${vars(m)}"><span class="hdl" aria-hidden="true">≡</span><span class="no">${i+1}</span><span class="on">${esc(m.name)}</span>
+     <button type="button" data-o="up" aria-label="${esc(m.name)}を上へ" ${i?'':'disabled'}>▲</button><button type="button" data-o="dn" aria-label="${esc(m.name)}を下へ" ${i<members.length-1?'':'disabled'}>▼</button></li>`).join('')}</ol>
+   <button class="goall" type="button" data-o="done">完了</button>`;
+  if(focusSel){const el=panel.querySelector(focusSel);if(el&&!el.disabled)el.focus()}}
+function moveMember(from,to){if(to<0||to>=members.length||from===to)return;const[m]=members.splice(from,1);members.splice(to,0,m);render();store.set()}
+panel.addEventListener('click',e=>{const b=e.target.closest('[data-o]');if(!b)return;const a=b.dataset.o;
+  if(a==='done'){delete panel.dataset.order;closeSheet();return}
+  const li=b.closest('.or');const i=members.findIndex(m=>String(m.id)===li.dataset.id);
+  const to=a==='up'?i-1:i+1;moveMember(i,to);drawOrder(`.or[data-id="${li.dataset.id}"] [data-o=${a}]`)});
+let drag=null;
+panel.addEventListener('pointerdown',e=>{const h=e.target.closest('.hdl');if(!h)return;const li=h.closest('.or');e.preventDefault();
+  const rows=[...panel.querySelectorAll('.or')];drag={li,id:li.dataset.id,y0:e.clientY,rows,mids:rows.map(r=>{const b=r.getBoundingClientRect();return b.top+b.height/2}),h:li.getBoundingClientRect().height+6,from:rows.indexOf(li),to:rows.indexOf(li)};
+  li.classList.add('drag');try{h.setPointerCapture(e.pointerId)}catch(err){}});
+panel.addEventListener('pointermove',e=>{if(!drag)return;const dy=e.clientY-drag.y0;drag.li.style.transform=`translateY(${dy}px)`;
+  const y=drag.mids[drag.from]+dy;let to=0;drag.mids.forEach((m,k)=>{if(k!==drag.from&&y>m)to++});drag.to=to;
+  drag.rows.forEach((r,k)=>{if(r===drag.li)return;let s=0;if(drag.from<to&&k>drag.from&&k<=to)s=-drag.h;if(drag.from>to&&k<drag.from&&k>=to)s=drag.h;r.style.transform=s?`translateY(${s}px)`:'';r.style.transition='transform .15s'})});
+const endDrag=()=>{if(!drag)return;const{from,to,id}=drag;drag=null;moveMember(from,to);drawOrder(`.or[data-id="${id}"] .hdl`)};
+panel.addEventListener('pointerup',endDrag);panel.addEventListener('pointercancel',endDrag);
+$('#ord').onclick=openOrder;
+
+/* ---- 操作 ---- */
+const byEl=t=>{const c=t.closest('[data-mid]');return c&&members.find(m=>String(m.id)===c.dataset.mid)};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const m=byEl(b);if(!m)return;
+  const a=b.dataset.a;
+  if(a==='go')toggle(m);else if(a==='reset'){reset(m);render()}else if(a==='plus')addTicket(m,1);else if(a==='minus')addTicket(m,-1);
+  else if(a==='opt')openSheet(m);else if(a==='close')closeSheet();
+  else if(a==='n'){setCount(m,+b.dataset.n);if(sheetM===m)closeSheet()}
+  else if(a==='sec')setSec(m,+b.dataset.s);
+  else if(a==='edit'){e.preventDefault();const inp=b.parentNode.querySelector('.nm');inp.focus();inp.select()}
+  else if(a==='clr'){m.served=0;paint(m);store.set()}
+  else if(a==='del'){if(b.dataset.sure){members=members.filter(x=>x!==m);render();store.set();wake()}else{const t=b.textContent;b.dataset.sure=1;b.textContent=t.length>2?'もう一度押すと削除':'削除?';setTimeout(()=>{b.textContent=t;delete b.dataset.sure},2500)}}});
+sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
+document.addEventListener('input',e=>{const a=e.target.dataset.a;if(a!=='name'&&a!=='color')return;const m=byEl(e.target);if(!m)return;
+  if(a==='name'){m.name=e.target.value;document.querySelectorAll(`[data-mid="${m.id}"] .nm`).forEach(i=>{if(i!==e.target)i.value=m.name})}
+  if(a==='color'){m.color=e.target.value;document.querySelectorAll(`[data-mid="${m.id}"]`).forEach(x=>{x.style.setProperty('--c',m.color);x.style.setProperty('--ci',inkFor(m.color))});document.querySelectorAll(`[data-mid="${m.id}"] .sw`).forEach(i=>{if(i!==e.target)i.value=m.color})}
+  store.set()});
+document.addEventListener('keydown',e=>{if(e.target.matches&&e.target.matches('.nm')&&e.key==='Enter')e.target.blur()});
+document.addEventListener('focusout',e=>{if(!e.target.matches||!e.target.matches('.nm'))return;const m=byEl(e.target);if(m&&!e.target.value.trim()){m.name='メンバー'+(members.indexOf(m)+1);document.querySelectorAll(`[data-mid="${m.id}"] .nm`).forEach(i=>i.value=m.name);store.set()}});
+$('#addM').onclick=openAdd;
+stopIn.onchange=soundIn.onchange=()=>store.set();
+if(!document.documentElement.requestFullscreen)$('#fs').hidden=true;
+$('#fs').onclick=async()=>{try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch(e){}};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!sheet.hidden){closeSheet();return}
+  if(e.key==='Escape'&&!startEl.hidden&&members.length){stG?showStart(null):hideStart();return}
+  if(!startEl.hidden||!sheet.hidden||e.target.matches('input')||e.metaKey||e.ctrlKey||e.altKey)return;
+  const k=/^Digit([1-9])$/.exec(e.code);if(!k)return;const m=members[+k[1]-1];if(!m)return;e.preventDefault();
+  if(e.shiftKey){reset(m);render()}else toggle(m)});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){lock=null;wake()}});
+
+/* ---- 初期化 ---- */
+const saved=store.get();
+if(saved){group=GROUPS[saved.group]?saved.group:null;stopIn.checked=!!saved.stop;soundIn.checked=saved.sound!==false;(saved.m||[]).forEach(o=>add({sec:saved.per,...o}))}
+render();showStart(null);
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(layout);
+requestAnimationFrame(tick);
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+}
+</script>
+</body>
+</html>
