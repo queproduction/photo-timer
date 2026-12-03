@@ -1,7 +1,7 @@
 {
-  "name": "撮影会タイマー",
-  "short_name": "撮影会タイマー",
-  "description": "物販の撮影会用タイマー。撮影券の枚数×秒数をメンバーごとにカウントダウン。",
+  "name": "QUE PRODUCTION PHOTO TIMER",
+  "short_name": "QUE PHOTO TIMER",
+  "description": "QUE PRODUCTION 物販撮影会用タイマー。撮影券の枚数×秒数をメンバーごとにカウントダウン。",
   "lang": "ja",
   "start_url": "./",
   "scope": "./",

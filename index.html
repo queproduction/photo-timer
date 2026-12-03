@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>撮影会タイマー</title>
+<title>QUE PRODUCTION PHOTO TIMER</title>
 <meta name="theme-color" content="#111018">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="撮影会タイマー">
+<meta name="apple-mobile-web-app-title" content="QUE PRODUCTION PHOTO TIMER">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
@@ -44,11 +44,12 @@ button:disabled{opacity:.35;cursor:default}
 .top button{white-space:nowrap}
 .w2{display:none}@media (max-width:375px){.w1{display:none}.w2{display:inline}}
 .add{background:#f4f2f8;color:#111018;border-color:#f4f2f8}
-@media (max-width:820px){.top h1,.lg{display:none}}
+@media (max-width:1080px){.top h1{display:none}}
+@media (max-width:820px){.lg{display:none}}
 @media (max-width:600px){#fs{display:none}.top{gap:6px;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}.top .tg{font-size:12px;gap:4px}.top .tg input{width:18px;height:18px}.top .tg:first-of-type{margin-right:auto}.top button{padding:0 9px;font-size:13px}#ord{min-width:40px;padding:0}}
 </style>
 <header class="top" id="top">
-  <h1>撮影会タイマー</h1>
+  <h1>QUE PRODUCTION PHOTO TIMER</h1>
   <label class="tg"><input id="stopEach" type="checkbox"><span class="w1">1枚ごと<span class="lg">に</span>止める</span><span class="w2">1枚停止</span></label>
   <label class="tg"><input id="sound" type="checkbox" checked><span>音</span></label>
   <button id="grp" type="button" aria-label="グループとメンバーを選び直す"><span id="grpName">新規</span> ▾</button>
@@ -381,7 +382,7 @@ function showStart(g){stG=g||null;startEl.hidden=false;
   const running=members.some(m=>m.run||(m.started&&m.rem>0));
   const warn=running?'<p class="note">動いているタイマーは、選び直すとリセットされます。</p>':'';
   if(!stG){const hasPrev=members.length>0;
-    startEl.innerHTML=`<div class="sw8"><h2>撮影会タイマー</h2><p>グループを選ぶか、新規で始めてください。</p>${warn}
+    startEl.innerHTML=`<div class="sw8"><h2>QUE PRODUCTION PHOTO TIMER</h2><p>グループを選ぶか、新規で始めてください。</p>${warn}
      <div class="choices">
       ${hasPrev?`<button class="choice" type="button" data-s="cont"><b>前回の続き</b><span>${esc((group?group+'：':'')+members.map(m=>m.name).join('、'))}</span></button>`:''}
       <button class="choice" type="button" data-s="new"><b>新規</b><span>名前と色を自由に設定</span></button>

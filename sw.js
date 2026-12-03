@@ -1,5 +1,5 @@
-/* 撮影会タイマー：オフライン用。ファイルを更新したら VERSION の数字を上げる */
-const VERSION = 'v10';
+/* QUE PRODUCTION PHOTO TIMER：オフライン用。ファイルを更新したら VERSION の数字を上げる */
+const VERSION = 'v11';
 const CACHE = 'photo-timer-' + VERSION;
 const FILES = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png'];
 
